@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>英文天氣形容詞問答遊戲</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: linear-gradient(135deg, #f0f4f8, #c8d3e6);
+        }
+        /* Custom styles for the game */
+        .card {
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .card:not(.selected):hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .card.selected {
+            @apply bg-gray-400 text-gray-700 cursor-not-allowed transform-none;
+        }
+        .answered-card {
+            background-color: rgba(59, 130, 246, 0.3); /* blue-500 with 30% opacity */
+        }
+        #question-display, #answer-reveal {
+            font-size: 36px;
+            font-family: 'Comic Sans MS', cursive;
+        }
+        #word-puzzle-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        #word-drop-area {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 60px;
+            border: 2px dashed #9ca3af;
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .letter-slot {
+            width: 40px;
+            height: 40px;
+            background-color: #e5e7eb;
+            margin: 5px;
+            border-radius: 4px;
+            border: 1px solid #d1d5db;
+        }
+        .letter-slot.correct {
+            border-color: #34d399; /* green-400 */
+        }
+        .letter-slot.incorrect {
+            border-color: #f87171; /* red-400 */
+        }
+        #letter-pool {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        .draggable-letter {
+            width: 40px;
+            height: 40px;
+            background-color: #60a5fa;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: grab;
+            margin: 5px;
+            transition: transform 0.2s, box-shadow 0.2s;
+            touch-action: none; /* Prevent browser default touch behavior */
+        }
+        .draggable-letter:active {
+            cursor: grabbing;
+        }
+    </style>
+</head>
+<body class="p-4 flex items-center justify-center min-h-screen text-gray-800">
+
+    <div class="bg-white p-6 rounded-3xl shadow-2xl w-full max-w-6xl mx-auto border border-gray-200">
+        <h1 class="text-4xl sm:text-5xl font-bold text-center mb-6 text-gray-900">《Jeopardy!》英文天氣形容詞問答</h1>
+
+        <!-- Score and Game Status -->
+        <div class="flex flex-col sm:flex-row items-center justify-between p-4 bg-gray-50 rounded-2xl mb-6 shadow-inner">
+            <div class="flex items-center space-x-4 text-xl mb-4 sm:mb-0">
+                <div class="flex items-center space-x-2">
+                    <span class="font-semibold">A組得分：</span>
+                    <span id="scoreA" class="text-blue-600 font-bold">0</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span class="font-semibold">B組得分：</span>
+                    <span id="scoreB" class="text-red-600 font-bold">0</span>
+                </div>
+            </div>
+            <button id="reset-button" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-full shadow-md transition-colors duration-200">
+                重置遊戲
+            </button>
+        </div>
+
+        <!-- Question and Answer Area (Moved to the top) -->
+        <div class="mt-8 p-6 bg-white rounded-2xl shadow-xl border border-gray-200">
+            <h2 class="text-2xl font-bold mb-4 text-gray-900">問題：</h2>
+            <div id="question-display" class="bg-gray-100 p-4 rounded-xl text-gray-700 font-medium min-h-[80px] flex items-center justify-center text-center">
+                點擊下方卡片來選擇一個問題
+            </div>
+            <div class="mt-6 flex flex-col sm:flex-row justify-center items-center space-y-4 sm:space-y-0 sm:space-x-4">
+                <button id="show-hint-btn" class="w-full sm:w-auto bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-6 rounded-full shadow-md transition-colors duration-200" style="display: none;">
+                    提示
+                </button>
+                <button id="show-answer-btn" class="w-full sm:w-auto bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 px-6 rounded-full shadow-md transition-colors duration-200" style="display: none;">
+                    顯示答案
+                </button>
+            </div>
+            <div id="hint-display" class="mt-4 text-center text-gray-700" style="display: none;">
+                <p id="attempts-left" class="mb-2 text-sm text-gray-600">剩下 3 次機會</p>
+                <div id="word-puzzle-container">
+                    <div id="word-drop-area"></div>
+                    <div id="letter-pool"></div>
+                </div>
+                <button id="check-answer-btn" class="mt-4 bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-6 rounded-full shadow-md transition-colors duration-200">
+                    檢查答案
+                </button>
+            </div>
+            <div id="answer-reveal" class="mt-6 w-full sm:w-auto bg-green-500 text-white font-bold py-3 px-6 rounded-full shadow-md text-center" style="display: none;"></div>
+            
+            <!-- Team Scoring Buttons -->
+            <div id="scoring-buttons" class="mt-6 flex flex-col sm:flex-row justify-center items-center space-y-4 sm:space-y-0 sm:space-x-4" style="display: none;">
+                <button id="teamA-correct-btn" class="w-full sm:w-auto bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-6 rounded-full shadow-md transition-colors duration-200">A組答對</button>
+                <button id="teamB-correct-btn" class="w-full sm:w-auto bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-6 rounded-full shadow-md transition-colors duration-200">B組答對</button>
+                <button id="incorrect-btn" class="w-full sm:w-auto bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-6 rounded-full shadow-md transition-colors duration-200">都答錯</button>
+            </div>
+        </div>
+
+        <!-- Game Board Grid -->
+        <div id="game-board" class="mt-8 grid grid-cols-5 gap-4 text-center text-white font-bold">
+            <!-- Category Headers -->
+            <div class="col-span-1 p-4 bg-blue-700 rounded-lg shadow-lg text-lg">Cloudy Skies</div>
+            <div class="col-span-1 p-4 bg-blue-700 rounded-lg shadow-lg text-lg">Rain & Water</div>
+            <div class="col-span-1 p-4 bg-blue-700 rounded-lg shadow-lg text-lg">Windy Conditions</div>
+            <div class="col-span-1 p-4 bg-blue-700 rounded-lg shadow-lg text-lg">Temperature</div>
+            <div class="col-span-1 p-4 bg-blue-700 rounded-lg shadow-lg text-lg">Extreme Weather</div>
+        </div>
+    </div>
+
+    <script>
+        // Game data with simpler questions for elementary school students and added hints
+        const gameData = {
+            categories: ['Cloudy Skies', 'Rain & Water', 'Windy Conditions', 'Temperature', 'Extreme Weather'],
+            points: [100, 200, 300, 400, 500],
+            questions: {
+                'Cloudy Skies': [
+                    { question: "The sky is full of clouds and the sun is hidden. The weather is so ___.", answer: 'overcast', chinese: '陰天的' },
+                    { question: "Everything is white like a cloud, so it's hard to see the road. The weather is so ___.", answer: 'foggy', chinese: '多霧的' },
+                    { question: "There are clouds in the sky, but you can still see some blue. The weather is so ___.", answer: 'partly cloudy', chinese: '多雲的' },
+                    { question: "There are no clouds in the sky and the sun is very big. It's a ___ day.", answer: 'cloudless', chinese: '無雲的' },
+                    { question: "There are high, feathery clouds in the sky. These clouds are called ___.", answer: 'cirrus', chinese: '捲雲' }
+                ],
+                'Rain & Water': [
+                    { question: "The rain is very light and falls gently. The weather is ___.", answer: 'drizzly', chinese: '下著毛毛雨的' },
+                    { question: "The rain is falling very hard and fast. The weather is ___.", answer: 'pouring', chinese: '傾盆大雨的' },
+                    { question: "The air is full of small water drops, and it feels wet. The weather is ___.", answer: 'misty', chinese: '有霧的' },
+                    { question: "There is a lot of water and mud here. You sink when you walk. The area is very ___.", answer: 'marshy', chinese: '沼澤的' },
+                    { question: "The air is wet, and you feel sticky. Your body feels so ___.", answer: 'clammy', chinese: '濕黏的' }
+                ],
+                'Windy Conditions': [
+                    { question: "A cool wind is blowing, which feels very nice. The weather is ___.", answer: 'breezy', chinese: '微風的' },
+                    { question: "The wind is blowing in strong bursts. The weather is ___.", answer: 'gusty', chinese: '陣風的' },
+                    { question: "The wind is very strong, blowing leaves and things everywhere. The weather is so ___.", answer: 'blustery', chinese: '狂風的' },
+                    { question: "The wind is so strong it can knock things down. The weather is so ___.", answer: 'gale-force', chinese: '颶風的' },
+                    { question: "The air is not moving at all, and it feels stuffy. The weather is so ___.", answer: 'stagnant', chinese: '不流動的' }
+                ],
+                'Temperature': [
+                    { question: "The weather is hot and humid, and it feels stuffy. The weather is so ___.", answer: 'muggy', chinese: '悶熱的' },
+                    { question: "The weather is so cold you are shivering. It feels so ___.", answer: 'frigid', chinese: '嚴寒的' },
+                    { question: "It's very hot, and the air isn't moving. You feel like you can't breathe. The weather is so ___.", answer: 'stifling', chinese: '令人窒息的' },
+                    { question: "The weather is warm and just right, making you feel comfortable. The weather is so ___.", answer: 'balmy', chinese: '溫和的' },
+                    { question: "The wind feels like needles on your face. The weather is so ___.", answer: 'nippy', chinese: '刺骨寒冷的' }
+                ],
+                'Extreme Weather': [
+                    { question: "There is lightning and thunder during this bad weather. It's a ___ day.", answer: 'stormy', chinese: '暴風雨的' },
+                    { question: "This is a very strong storm where the wind spins in a circle. We call it a ___ storm.", answer: 'cyclonic', chinese: '旋風的' },
+                    { question: "It's snowing a lot and the wind is very strong. It's ___ weather.", answer: 'blizzardy', chinese: '暴風雪的' },
+                    { question: "It hasn't rained for a long time, and the ground is very dry. This place is ___.", answer: 'drought-stricken', chinese: '受乾旱影響的' },
+                    { question: "This is a very destructive storm with a cloud shaped like a funnel. The weather is so ___.", answer: 'tornadic', chinese: '龍捲風的' }
+                ]
+            }
+        };
+
+        const gameBoard = document.getElementById('game-board');
+        const questionDisplay = document.getElementById('question-display');
+        const showAnswerBtn = document.getElementById('show-answer-btn');
+        const showHintBtn = document.getElementById('show-hint-btn');
+        const answerReveal = document.getElementById('answer-reveal');
+        const scoreADisplay = document.getElementById('scoreA');
+        const scoreBDisplay = document.getElementById('scoreB');
+        const resetButton = document.getElementById('reset-button');
+        const scoringButtons = document.getElementById('scoring-buttons');
+        const teamACorrectBtn = document.getElementById('teamA-correct-btn');
+        const teamBCorrectBtn = document.getElementById('teamB-correct-btn');
+        const incorrectBtn = document.getElementById('incorrect-btn');
+        const hintDisplay = document.getElementById('hint-display');
+        const checkAnswerBtn = document.getElementById('check-answer-btn');
+        const attemptsLeftDisplay = document.getElementById('attempts-left');
+        const wordDropArea = document.getElementById('word-drop-area');
+        const letterPool = document.getElementById('letter-pool');
+
+        let scoreA = 0;
+        let scoreB = 0;
+        let selectedCard = null;
+        let currentAnswer = '';
+        let currentQuestion = '';
+        let attemptCount = 0;
+        const maxAttempts = 3;
+        let dragTarget = null;
+        let originalParent = null;
+
+        // Function to create the game board
+        function createGameBoard() {
+            gameBoard.innerHTML = '';
+            gameData.categories.forEach(category => {
+                const categoryHeader = document.createElement('div');
+                categoryHeader.className = 'col-span-1 p-4 bg-blue-700 rounded-lg shadow-lg text-lg';
+                categoryHeader.textContent = category;
+                gameBoard.appendChild(categoryHeader);
+            });
+
+            gameData.points.forEach(point => {
+                gameData.categories.forEach(category => {
+                    const card = document.createElement('div');
+                    card.className = 'card p-4 bg-blue-500 rounded-lg shadow-md cursor-pointer text-xl font-bold flex items-center justify-center';
+                    card.textContent = point;
+                    card.dataset.category = category;
+                    card.dataset.point = point;
+                    gameBoard.appendChild(card);
+
+                    card.addEventListener('click', () => {
+                        if (card.classList.contains('selected')) {
+                            return;
+                        }
+                        
+                        selectedCard = card;
+                        card.classList.add('selected');
+                        
+                        const categoryQuestions = gameData.questions[category];
+                        const questionIndex = gameData.points.indexOf(parseInt(point));
+                        const { question, answer } = categoryQuestions[questionIndex];
+                        currentAnswer = answer;
+                        currentQuestion = question;
+                        attemptCount = 0;
+
+                        questionDisplay.innerHTML = currentQuestion;
+                        showAnswerBtn.style.display = 'block';
+                        showHintBtn.style.display = 'block';
+                        answerReveal.style.display = 'none';
+                        answerReveal.textContent = '';
+                        scoringButtons.style.display = 'none';
+                        hintDisplay.style.display = 'none';
+                        attemptsLeftDisplay.textContent = `剩下 ${maxAttempts} 次機會`;
+                        checkAnswerBtn.style.display = 'none';
+                    });
+                });
+            });
+        }
+
+        // Function to shuffle an array
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // Function to set up the word puzzle
+        function setupWordPuzzle() {
+            wordDropArea.innerHTML = '';
+            letterPool.innerHTML = '';
+            checkAnswerBtn.disabled = false;
+            attemptsLeftDisplay.textContent = `剩下 ${maxAttempts - attemptCount} 次機會`;
+
+            const answerLetters = currentAnswer.split('');
+            const shuffledLetters = shuffleArray([...answerLetters]);
+
+            // Create drop area slots
+            answerLetters.forEach(() => {
+                const slot = document.createElement('div');
+                slot.className = 'letter-slot';
+                wordDropArea.appendChild(slot);
+            });
+
+            // Create draggable letters
+            shuffledLetters.forEach(letter => {
+                const letterDiv = document.createElement('div');
+                letterDiv.className = 'draggable-letter';
+                letterDiv.textContent = letter;
+                letterDiv.setAttribute('draggable', 'true');
+                letterPool.appendChild(letterDiv);
+            });
+        }
+
+        // Event listener for showing the hint (now word puzzle)
+        showHintBtn.addEventListener('click', () => {
+            if (!selectedCard) return;
+            setupWordPuzzle();
+            hintDisplay.style.display = 'block';
+            showHintBtn.style.display = 'none';
+        });
+
+        // Refactored function to display the correct answer and transition
+        function displayCorrectAnswer() {
+            const category = selectedCard.dataset.category;
+            const point = selectedCard.dataset.point;
+            const questionIndex = gameData.points.indexOf(parseInt(point));
+            const { answer, chinese } = gameData.questions[category][questionIndex];
+            
+            answerReveal.innerHTML = `<span>${answer}</span><br><span>${chinese}</span>`;
+            answerReveal.style.display = 'flex';
+            answerReveal.classList.add('flex', 'flex-col', 'space-y-2');
+            
+            // Hide hint and check button
+            showHintBtn.style.display = 'none';
+            hintDisplay.style.display = 'none';
+            checkAnswerBtn.style.display = 'none';
+            showAnswerBtn.style.display = 'none'; // Also hide the show answer button
+            scoringButtons.style.display = 'flex';
+        }
+
+        // Event listener for checking the answer
+        checkAnswerBtn.addEventListener('click', () => {
+            const placedSlots = Array.from(wordDropArea.children);
+            let isCorrect = true;
+            let placedWord = '';
+
+            // Check correctness and apply colors
+            placedSlots.forEach((slot, index) => {
+                slot.classList.remove('correct', 'incorrect');
+                const letter = slot.firstElementChild;
+                if (letter && letter.textContent.toLowerCase() === currentAnswer[index].toLowerCase()) {
+                    letter.classList.add('correct');
+                    placedWord += letter.textContent;
+                } else {
+                    if (letter) {
+                        letter.classList.add('incorrect');
+                    }
+                    isCorrect = false;
+                }
+            });
+
+            if (isCorrect) {
+                questionDisplay.textContent = '恭喜你，答案正確！';
+                displayCorrectAnswer();
+            } else {
+                attemptCount++;
+                attemptsLeftDisplay.textContent = `剩下 ${maxAttempts - attemptCount} 次機會`;
+                
+                // If wrong, move all letters back to the pool
+                const placedLetters = Array.from(wordDropArea.querySelectorAll('.draggable-letter'));
+                placedLetters.forEach(letter => {
+                    letter.classList.remove('correct', 'incorrect');
+                    letterPool.appendChild(letter);
+                });
+                
+                // Then, recreate the empty slots
+                wordDropArea.innerHTML = '';
+                currentAnswer.split('').forEach(() => {
+                    const slot = document.createElement('div');
+                    slot.className = 'letter-slot';
+                    wordDropArea.appendChild(slot);
+                });
+                
+                checkAnswerBtn.style.display = 'none';
+
+                if (attemptCount >= maxAttempts) {
+                    questionDisplay.innerHTML = `很抱歉，三次機會已用完。`;
+                    displayCorrectAnswer();
+                } else {
+                    questionDisplay.innerHTML = currentQuestion;
+                }
+            }
+        });
+
+        // Event listener for showing the answer
+        showAnswerBtn.addEventListener('click', () => {
+            displayCorrectAnswer();
+        });
+
+        // Event listeners for scoring buttons
+        teamACorrectBtn.addEventListener('click', () => {
+            if (!selectedCard) return;
+            const points = parseInt(selectedCard.dataset.point);
+            scoreA += points;
+            scoreADisplay.textContent = scoreA;
+            selectedCard.textContent = `A+${points}`;
+            selectedCard.classList.remove('bg-blue-500');
+            selectedCard.classList.add('answered-card', 'text-red-500');
+            resetTurn();
+        });
+
+        teamBCorrectBtn.addEventListener('click', () => {
+            if (!selectedCard) return;
+            const points = parseInt(selectedCard.dataset.point);
+            scoreB += points;
+            scoreBDisplay.textContent = scoreB;
+            selectedCard.textContent = `B+${points}`;
+            selectedCard.classList.remove('bg-blue-500');
+            selectedCard.classList.add('answered-card', 'text-green-500');
+            resetTurn();
+        });
+        
+        incorrectBtn.addEventListener('click', () => {
+            if (!selectedCard) return;
+            const points = parseInt(selectedCard.dataset.point);
+            selectedCard.textContent = `0`;
+            selectedCard.classList.remove('bg-blue-500');
+            selectedCard.classList.add('answered-card', 'text-gray-700');
+            resetTurn();
+        });
+
+        function resetTurn() {
+            questionDisplay.textContent = '點擊下方卡片來選擇一個問題';
+            showAnswerBtn.style.display = 'none';
+            showHintBtn.style.display = 'none';
+            answerReveal.style.display = 'none';
+            scoringButtons.style.display = 'none';
+            hintDisplay.style.display = 'none';
+            selectedCard = null;
+        }
+
+        // Event listener for reset button
+        resetButton.addEventListener('click', () => {
+            scoreA = 0;
+            scoreB = 0;
+            scoreADisplay.textContent = scoreA;
+            scoreBDisplay.textContent = scoreB;
+            resetTurn();
+            createGameBoard();
+        });
+        
+        // --- Drag and Drop Functionality ---
+        function handleDragStart(e) {
+            dragTarget = e.target;
+            originalParent = dragTarget.parentElement;
+            e.dataTransfer.setData('text/plain', 'drag'); // Required for Firefox to work
+            setTimeout(() => e.target.style.opacity = '0.5', 0);
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            
+            let dropTarget = e.target;
+            // Find a valid drop target (letter-slot or draggable-letter or letter-pool)
+            while (dropTarget && !dropTarget.classList.contains('letter-slot') && !dropTarget.classList.contains('draggable-letter') && dropTarget.id !== 'letter-pool') {
+                dropTarget = dropTarget.parentElement;
+            }
+            if (!dropTarget) return;
+
+            // Handle dropping a letter on a letter slot
+            if (dropTarget.classList.contains('letter-slot')) {
+                // If slot is empty, move the letter to the slot
+                if (dropTarget.children.length === 0) {
+                    dropTarget.appendChild(dragTarget);
+                } else { // If slot is full, swap letters
+                    const existingLetter = dropTarget.firstElementChild;
+                    originalParent.appendChild(existingLetter);
+                    dropTarget.appendChild(dragTarget);
+                }
+            } else if (dropTarget.classList.contains('draggable-letter')) {
+                // Handle dropping a letter on another letter (swap)
+                const targetParent = dropTarget.parentElement;
+                if (targetParent.id === 'letter-pool' || targetParent.classList.contains('letter-slot')) {
+                    const temp = dragTarget;
+                    originalParent.appendChild(dropTarget);
+                    targetParent.appendChild(temp);
+                }
+            } else if (dropTarget.id === 'letter-pool') {
+                // Handle dropping a letter back to the pool
+                dropTarget.appendChild(dragTarget);
+            }
+
+            // After any drop, check if the check button should be shown
+            const allSlotsFilled = Array.from(wordDropArea.children).every(slot => slot.children.length > 0);
+            if (allSlotsFilled) {
+                checkAnswerBtn.style.display = 'block';
+            } else {
+                checkAnswerBtn.style.display = 'none';
+            }
+        }
+        
+        function handleDragEnd(e) {
+            e.target.style.opacity = '1';
+        }
+
+        document.addEventListener('dragstart', handleDragStart);
+        document.addEventListener('dragover', handleDragOver);
+        document.addEventListener('drop', handleDrop);
+        document.addEventListener('dragend', handleDragEnd);
+
+        // Initial setup
+        createGameBoard();
+    </script>
+</body>
+</html>
